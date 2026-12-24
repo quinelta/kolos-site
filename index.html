@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Колос — как будет работать производство</title>
+<meta name="claude:search" content="Интерактивная 3D-сцена «Колос»: условный цех у картонной фабрики, который делает из пшеничной соломы термомеханическую массу для картона. Восемь этапов производства от поля до трубы на машину; по клику камера подлетает к этапу и открывается карточка с описанием, цифрами и рисками. Пиксельный low-poly стиль, учебный проект.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="design/tokens.css">
+<link rel="stylesheet" href="scene/scene.css">
+</head>
+<body data-view="overview">
+<canvas id="scene" aria-hidden="true"></canvas>
+<main>
+  <header id="intro" class="panel"><h1 id="plant"></h1><p id="product"></p><p id="status"></p></header>
+  <div id="pins"></div><div id="parts" aria-hidden="true"></div>
+  <section id="card" class="panel" aria-labelledby="card-title" aria-live="polite">
+    <button id="close" type="button" aria-label="Закрыть карточку"><svg viewBox="0 0 8 8" fill="currentColor" aria-hidden="true"><path d="M0 0h2v1h1v1h2V1h1V0h2v2H7v1H6v2h1v1h1v2H6V7H5V6H3v1H2v1H0V6h1V5h1V3H1V2H0z"/></svg></button>
+    <h2><b id="card-num"></b> <span id="card-title"></span></h2><p id="card-text"></p><dl id="card-data"></dl>
+  </section>
+  <nav id="bar" aria-label="Этапы производства"><button id="home" type="button" hidden>Общий вид</button><ol id="stages"></ol><button id="prev" type="button">Назад</button><button id="next" type="button">Дальше</button></nav>
+  <p id="note">Концептуальная визуализация</p>
+</main>
+<script type="module" src="scene/js/main.js"></script>
+</body>
+</html>
