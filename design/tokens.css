@@ -1,6 +1,4 @@
 /* Токены стиля «Колоса». Единственный источник цветов и шрифтов для сцены, слайдов и сайта. */
-@font-face { font-family: "Press Start 2P"; src: url("../assets/fonts/press-start-2p-cyrillic-400-normal.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-@font-face { font-family: "Press Start 2P"; src: url("../assets/fonts/press-start-2p-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
 @font-face { font-family: "Golos Text"; font-weight: 400; src: url("../assets/fonts/golos-text-cyrillic-400-normal.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 @font-face { font-family: "Golos Text"; font-weight: 400; src: url("../assets/fonts/golos-text-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+2000-206F, U+2122, U+2212; }
 @font-face { font-family: "Golos Text"; font-weight: 400; src: url("../assets/fonts/golos-text-latin-ext-400-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+20A0-20C0; }
@@ -9,53 +7,18 @@
 @font-face { font-family: "Golos Text"; font-weight: 600; src: url("../assets/fonts/golos-text-latin-ext-600-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+20A0-20C0; }
 
 :root {
-  /* Небо и земля */
-  --sky-top: #93c8e6;
-  --sky-low: #f1efe6;
-  --cloud: #ffffff;
-  --grass: #adc88c;
-  --grass-dark: #95b57a;
-  --tree: #739f78;
-  --tree-light: #92b987;
-  --field: #e8cf98;
-  --field-dark: #d9bb80;
-  --road: #c9c5bd;
-  --river: #97c3cf;
-  --stubble: #dfca9c;
-  --crop-green: #a7bf87;
-  --soil: #bda68c;
-  --sand: #ddd0b4;
-  --pavement: #ddd8cd;
-  /* Постройки */
-  --floor: #efe8da;
-  --floor-line: #ddd3c0;
-  --wall: #fbf6ea;
-  --wall-shade: #e6dcc9;
-  --factory: #d0d9dc;
-  --roof: #86a2b3;
-  --glass: #bfdce3;
-  /* Машины */
-  --machine: #54a49d;
-  --machine-dark: #3d7c7a;
-  --metal: #cfd8dc;
-  --metal-dark: #9ba7b1;
-  --steel: #66717f;
-  --accent: #e48d74;
-  /* Материалы процесса: цвет один на всех этапах */
-  --straw: #e8bf66;
-  --fiber: #d9c09a;
-  --steam: #ffffff;
-  --water: #78b3d2;
-  --board: #bf9a7c;
-  /* Интерфейс */
-  --ink: #26304a;
-  --ink-muted: #55607a;
-  --panel: #fffaf0;
-  --panel-line: #26304a;
-  --select: #e48d74;
-  --select-ink: #26304a;
-  --outline: #4a5268;
-
-  --font-display: "Press Start 2P", monospace;
+  /* Интерфейс поверх сцены */
+  --ink: #1b2326;
+  --ink-muted: #566166;
+  --panel: #ffffff;
+  --panel-soft: #f3f4f1;
+  --line: #dfe2de;
+  --accent: #c2552d;       /* тот же цвет, что у трубы на фабрику */
+  --accent-ink: #ffffff;
+  --straw: #f2dfae;        /* плашка статуса: «оценка», «гипотеза», «финмодель» */
+  --machine: #1f6f66;      /* цвет машин «Колоса», подписи узлов */
+  --shadow: 0 1px 2px rgb(20 28 30 / .12), 0 8px 24px rgb(20 28 30 / .16);
+  --radius: 10px;
   --font-body: "Golos Text", system-ui, sans-serif;
+  --font-display: var(--font-body);
 }

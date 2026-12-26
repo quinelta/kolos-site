@@ -6,4 +6,4 @@
 
 Сайт: https://quinelta.github.io/kolos-site/
 
-Библиотека Three.js — лицензия MIT, шрифты Golos Text и Press Start 2P — SIL OFL 1.1. Тексты лицензий лежат рядом с файлами.
+Источники моделей, фактур, шрифтов и библиотек с лицензиями: [assets/CREDITS.md](assets/CREDITS.md).

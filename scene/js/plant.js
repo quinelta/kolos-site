@@ -1,146 +1,175 @@
 // Производство: 8 стадий от поля до машины фабрики. Зоны цеха в пропорциях из stations.json
-// (буфер 600, линия 900, сгущение 300, щитовая 200 м²): 64,5 × 31 м. Крыша и передняя стена сняты.
+// (буфер 600, линия 900, сгущение 300, щитовая 200 м²): 64,5 × 31 м. Стены и крыша — в building.js.
 import * as THREE from '../vendor/three.module.js';
-import { Kit, arc, rnd, stream, steam } from './kit.js';
+import { contact, tufts, litter, heap, lump, skin, Kit, arc, rnd, stream, bed, steam, RAD } from './kit.js';
+import { bale, truckBody, straps, tractor, baler, balerReel, loader, loaderMast, loaderInner, loaderFork, wheels, TRUCK_WHEELS, TRACTOR_WHEELS, BALER_WHEELS, LOADER_WHEELS } from './props.js';
+import { createBuilding, X0, X1, X2, X3, ZB, ZF } from './building.js';
+import { truckPose, loaderPose, balePose, tractorPose, doors, BALES } from './logistics.js';
+import { line, valve, motor, pump, flange, bolts, platform, stairs, ladder, railing, conveyor, tray, gauge, cabinet } from './parts.js';
 import { createRefiner } from './stations/refiner.js';
 
-const X0 = -32, X1 = -12.65, X2 = 16.4, X3 = 32.5, ZB = -15.5, ZF = 15.5, ZM = -3.1;
-const bale = (k, x, y, z, along = true) => { const [w, d] = along ? [2.3, 1.15] : [1.15, 2.3];
-  k.box(w, 1.05, d, 'straw', x, y, z); for (const o of [-.6, .6]) along ? k.box(.1, 1.09, d + .04, 'fieldDark', x + o, y - .02, z) : k.box(w + .04, 1.09, .1, 'fieldDark', x, y - .02, z + o); };
-const wheels = (k, list, r = .7, w = .5) => { for (const [x, z] of list) { k.rodZ(r, w, 'steel', x, r, z, 12); k.rodZ(r * .45, w + .06, 'metal', x, r, z, 8); } };
-const truck = k => { k.box(9, .35, 2.5, 'steel', -1, .9, 0); k.box(2.3, 2.5, 2.5, 'accent', 5, .8, 0); k.box(.3, 1, 2.1, 'glass', 6.1, 2, 0); k.box(1.2, .9, 2.56, 'glass', 5.2, 2.05, 0);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) for (const z of [-.6, .6]) bale(k, -4 + i * 2.5, 1.26 + j * 1.08, z); wheels(k, [[-4, 1.1], [-4, -1.1], [-2, 1.1], [-2, -1.1], [4.8, 1.1], [4.8, -1.1]]); };
+const ZM = -3.1;
 
-export function createPlant(C, k, live) {
-  const dyn = (fn, update, pivot) => { const d = new Kit(C); fn(d); const m = d.build(); live.push({ mesh: m, update: t => update(m, t) }); return m; };
+export function createPlant(k, live) {
+  const dyn = (fn, update, o = {}) => { const d = new Kit(); fn(d); const m = d.build(); live.push({ mesh: m, cast: true, update: t => update(m, t), ...o }); return m; };
 
   // ---------- 1. Заготовка: трактор с пресс-подборщиком и тюки
-  dyn(k => { k.box(3.2, 1.2, 1.5, 'machine', 1.6, 1, 0); k.box(1.7, 1.9, 1.7, 'glass', -.5, 1.4, 0); k.box(1.9, .25, 1.9, 'accent', -.5, 3.3, 0); k.cyl(.12, .12, 1.3, 'steel', 2.2, 2.2, .4, 6);
-    wheels(k, [[-.6, 1.15], [-.6, -1.15]], 1.15, .6); wheels(k, [[2.5, 1], [2.5, -1]], .7, .45);
-    k.box(2.4, .3, .3, 'steel', -2.4, .8, 0); k.box(3.6, 1.9, 2.3, 'accent', -5, .7, 0); k.box(1, .7, 2.8, 'steel', -3.1, .25, 0); k.box(1.8, .2, 1.3, 'steel', -7.6, .7, 0); bale(k, -7.8, .9, 0); k.box(2.2, 1.15, .1, 'steel', -5, 1.1, 1.13); k.box(1.9, .85, .12, 'straw', -5, 1.25, 1.16); for (let i = 0; i < 6; i++) k.box(.12, .55, .5, 'metal', -3.1, .1, -1.1 + i * .44); wheels(k, [[-5, 1.4], [-5, -1.4]], .8, .5); },
-    (m, t) => { const s = (t * 2.4) % 44; m.position.set(-88 + s, .1, -6.7); m.position.y = .1 + Math.sin(t * 9) * .03; STATIONS.harvest.labels.baler[0] = m.position.x - 5; });
-  for (let i = 0; i < 44; i++) bale(k, -94 + (i % 11) * 4 + rnd(i) * 1.6, .06, -42.4 + Math.floor(i / 11) * 10.2 + (i > 32 ? .9 : 2.4), true);
-  for (let i = 0; i < 9; i++) for (let j = 0; j < 3 - Math.floor(i / 4); j++) bale(k, -55 + (i % 3) * 2.5, .06 + j * 1.08, -15 + Math.floor(i / 3) * 1.3);
+  const rig = (parts, list, update, o = {}) => { const g = new THREE.Group(), kits = parts.map(f => { const d = new Kit(); f(d); const m = d.build(); g.add(m); return m; }), w = list && wheels(list); if (w) g.add(w); live.push({ mesh: g, cast: true, update: t => update(g, t, kits, w), ...o }); return g; };
+  rig([tractor], TRACTOR_WHEELS, (g, t, [body], w) => { const p = tractorPose(t); g.position.set(p.x, .02, p.z); g.rotation.y = p.ry; body.position.y = Math.sin(t * 9) * .008; w.userData.turn(p.dist, p.steer); });
+  rig([baler, balerReel], BALER_WHEELS, (g, t, [body, reel], w) => { const p = tractorPose(t); g.position.set(p.bx, .02, p.bz); g.rotation.y = p.bry; body.position.y = Math.sin(t * 11) * .01; reel.position.set(-1.6, .46, 0); reel.rotation.z = -t * 5; w.userData.turn(p.dist); const L = STATIONS.harvest.labels.baler; L[0] = p.bx - Math.cos(p.bry) * 3.4; L[2] = p.bz + Math.sin(p.bry) * 3.4; });
+  for (let i = 0; i < 44; i++) { const x = -94 + (i % 11) * 4 + rnd(i) * 1.6; if (i < 33 || (x > -86 && x < -67)) bale(k, x, .02, -42.4 + Math.floor(i / 11) * 10.2 + (i > 32 ? .9 : 2.4), true); if (i === 27) Object.assign(STATIONS.harvest.labels.bales, [x, 1.1, -19.6]); }
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 3 - Math.floor(i / 4); j++) bale(k, -55 + (i % 3) * 2.45, .02 + j * 1.04, -15 + Math.floor(i / 3) * 1.22);
 
   // ---------- Коробка цеха
-  k.box(X3 - X0 + 1.4, .3, ZF - ZB + 1.4, 'floorLine', (X0 + X3) / 2, -.12, 0); k.box(X3 - X0, .12, ZF - ZB, 'floor', (X0 + X3) / 2, .1, 0);
-  for (let x = X0 + 4; x < X3; x += 4) k.box(.12, .02, ZF - ZB, 'floorLine', x, .215, 0);
-  for (let z = ZB + 4; z < ZF; z += 4) k.box(X3 - X0, .02, .12, 'floorLine', (X0 + X3) / 2, .215, z);
-  const H = 8.5, wallZ = (x0, x1, z, h = H) => k.box(x1 - x0, h, .5, 'wall', (x0 + x1) / 2, .1, z), wallX = (x, z0, z1, h = H, c = 'wall') => k.box(.5, h, z1 - z0, c, x, .1, (z0 + z1) / 2);
-  wallZ(X1, X3, ZB); wallX(X3, ZB, ZF, 2.2); wallX(X1, ZB, 5, 3); wallX(X2, ZB, ZM, 2.6); wallZ(X2, X3, ZM, 1.3);
-  for (let i = 0; i < 7; i++) { k.box(3, 2.6, .7, 'machineDark', X1 + 4 + i * 6.2, 4.6, ZB); k.box(2.6, 2.2, .8, 'glass', X1 + 4 + i * 6.2, 4.8, ZB); k.box(.12, 2.2, .86, 'machineDark', X1 + 4 + i * 6.2, 4.8, ZB); k.box(3.3, .16, 1.1, 'wallShade', X1 + 4 + i * 6.2, 4.48, ZB); if (i < 6) k.box(.6, H - .1, .8, 'wallShade', X1 + 7.1 + i * 6.2, .1, ZB); }
-  k.box(X3 - X1, .9, .7, 'wallShade', (X1 + X3) / 2, .1, ZB);
-  const zone = (x0, x1, z0, z1) => { for (const z of [z0, z1]) k.box(x1 - x0, .03, .16, 'straw', (x0 + x1) / 2, .22, z); for (const x of [x0, x1]) k.box(.16, .03, z1 - z0, 'straw', x, .22, (z0 + z1) / 2); };   // разметка пола вокруг машин
-  zone(1.6, 13.4, -7.4, -1.6); zone(1.6, 13.4, 3.4, 9.6); zone(17.4, 31.4, -.9, 9.6); zone(-11.4, -4.4, 1.9, 13.6);
-  k.box(X3 - X1 + .6, .5, .9, 'roof', (X1 + X3) / 2, H, ZB); k.box(.9, .5, ZF - ZB, 'roof', X3, 2.2, 0); k.box(.9, .5, 5 - ZB, 'roof', X1, 3, (5 + ZB) / 2);
-  k.box(X3 - X1, .5, .5, 'roof', (X1 + X3) / 2, .1, ZF);
+  k.box(X3 - X0 + 1.4, .3, ZF - ZB + 1.4, 'plinth', (X0 + X3) / 2, -.12, 0); k.box(X3 - X0, .12, ZF - ZB, 'floor', (X0 + X3) / 2, .1, 0);
+  for (let x = X0 + 6; x < X3; x += 6) k.box(.012, .004, ZF - ZB, 'dark', x, .2175, 0); for (let z = ZB + 6; z < ZF; z += 6) k.box(X3 - X0, .004, .012, 'dark', (X0 + X3) / 2, .2175, z);
+  const house = createBuilding(k, live, doors);
+  // Щитовая и лаборатория: стеклянные перегородки внутри цеха
+  const glaze = (a, b, w) => { const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.6), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], along = a[1] === b[1], len = along ? b[0] - a[0] : b[1] - a[1], B = (l, h, t, c, y) => k.box(along ? l : t, h, along ? t : l, c, mid[0], y, mid[1]); B(len, .9, w, 'wall', .2); B(len, .06, w + .06, 'zinc', 1.1); B(len, .08, .08, 'steel', 2.9); B(len - .05, 1.74, .015, 'pane', 1.16); for (let i = 0; i <= n; i++) k.box(.06, 1.8, .06, 'steel', a[0] + (b[0] - a[0]) * i / n, 1.12, a[1] + (b[1] - a[1]) * i / n); };
+  k.box(.2, 2.9, ZM - ZB, 'wall', X2, .1, (ZB + ZM) / 2); k.box(.26, .05, ZM - ZB, 'zinc', X2, 3, (ZB + ZM) / 2); k.box(.24, .5, ZM - ZB - .02, 'plinth', X2, .12, (ZB + ZM) / 2); glaze([X2, ZM], [X3 - .3, ZM], .14);
+  const L = (x0, x1, z0, z1) => { for (const z of [z0, z1]) k.box(x1 - x0, .006, .09, 'line', (x0 + x1) / 2, .217, z); for (const x of [x0, x1]) k.box(.09, .006, z1 - z0, 'line', x, .217, (z0 + z1) / 2); };
+  L(1.4, 13.6, -7.6, -1.7); L(1.4, 13.6, 3.2, 9.7); L(17.3, 31.6, -1.6, 9.6); L(-11.6, -4.3, 1.7, 13.6); L(20.6, 29.2, 10.2, 12.8);
+  for (const z of [10.5, 14.6]) k.box(45, .006, .07, 'white', 10, .217, z === 10.5 ? 14.9 : 13.25);                            // проход для людей
+  for (const [x, z, w, d] of [[9.5, 2.6, 8, .3], [24.4, 9.9, 13, .3]]) { k.box(w, .01, d, 'dark', x, .214, z); for (let i = 0; i < w / .06; i++) k.box(.02, .012, d, 'zinc', x - w / 2 + i * .06, .216, z); }        // трапы в полу
+  for (const [x, z, ry] of [[X1 + .3, 2, 1.571], [14.6, ZB + .5, 0], [X3 - .35, 11.8, -1.571], [X2 + .3, -4.2, 1.571]]) { k.put('extinguisher', x, .5, z, ry); k.at(x, 1.35, z, ry, k => { k.box(.3, .3, .015, ['paint', '#c62f27'], 0, 0, -.1); k.box(.1, .2, .02, 'white', 0, .05, -.1); }); }
 
-  // ---------- 2. Вывоз и буфер: навес, тюки, грузовик, погрузчик
-  for (const x of [X0 + .6, (X0 + X1) / 2]) k.box(.5, 7, .5, 'machine', x, .1, ZB + .6);
-  k.box(X1 - X0, .4, 5, 'roof', (X0 + X1) / 2, 7.1, ZB + 2); k.box(X1 - X0, 1, .3, 'machine', (X0 + X1) / 2, 6.2, ZB);
-  for (let a = 0; a < 6; a++) for (let r = 0; r < 8; r++) { const h = 4 - Math.floor(r / 3) - (a === 5 ? 1 : 0); for (let j = 0; j < h; j++) bale(k, X0 + 3 + a * 2.55, .22 + j * 1.08, ZB + 2.2 + r * 1.35); }
-  const lorry = new Kit(C); truck(lorry); const lm = lorry.build(); lm.name = 'lorry'; live.push({ mesh: lm, update: t => { lm.position.set(-125 + (t * 7 + 78) % 250, .1, 23.4); } });
-  k.at(-27, .1, 12.2, 0, truck);
-  dyn(k => { k.box(2.4, 1, 1.4, 'accent', 0, .5, 0); k.box(1.3, 1.5, 1.3, 'glass', -.2, 1.5, 0); k.box(1.5, .15, 1.5, 'steel', -.2, 3, 0); k.box(.2, 2.8, 1.2, 'steel', 1.5, .3, 0); for (const z of [-.4, .4]) k.box(1.5, .1, .15, 'metalDark', 2.3, 1.3, z); bale(k, 2.6, 1.4, 0, false); wheels(k, [[-.8, .75], [-.8, -.75], [.8, .75], [.8, -.75]], .45, .3); },
-    (m, t) => { const s = Math.sin(t * .5); m.position.set(-21.5 + s * 2.6, .2, 1.4); });
+  // ---------- 2. Вывоз и буфер: штабели, грузовик, погрузчик
+  for (let a = 0; a < 4; a++) for (let r = 0; r < 8; r++) { const h = 5 - (r > 5 ? 1 : 0) - (rnd(a * 5 + r) > .72 ? 1 : 0); for (let j = 0; j < h; j++) bale(k, -23.4 + a * 2.42, .22 + j * 1.045, ZB + 1.35 + r * 1.2); }
+  for (let r = 0; r < 19; r++) { const h = 4 - (rnd(r * 3 + 1) > .6 ? 1 : 0) - (r > 16 ? 1 : 0); for (let j = 0; j < h; j++) bale(k, -30.35, .22 + j * 1.045, ZB + 2.2 + r * 1.2); }
+  const lorry = rig([truckBody, straps], TRUCK_WHEELS, (g, t, [body, tie], w) => { const p = truckPose(t); g.visible = !p.away; { const L = STATIONS['delivery-buffer'].labels.truck; L[0] = p.x; L[2] = p.z; L.off = p.away; } g.position.set(p.x, p.y, p.z); g.rotation.set(0, p.ry, p.pitch, 'YZX'); body.rotation.set(p.lean, 0, p.squat); tie.rotation.copy(body.rotation); tie.visible = p.loaded; w.userData.turn(p.dist, p.steer); }); lorry.name = 'lorry'; { const s = contact(10.4, 2.4, .84, .62); s.position.x = -.3; lorry.add(s); }
+  const fork = rig([loader, loaderMast, loaderInner, loaderFork], LOADER_WHEELS, (g, t, [, , inner, arm], w) => { const p = loaderPose(t), h = p.y - .22; g.position.set(p.x, .22, p.z); g.rotation.y = p.ry; arm.position.y = h; inner.position.y = Math.max(0, h - 1) * .62; w.userData.turn(p.dist, Math.atan(1.57 * p.steer)); }); fork.name = 'loader'; fork.add(contact(2.7, 1.5, .85, .62));
+  // Тюки, которые едут: один рейс — двенадцать штук. На сколько убыло в кузове, на столько прибыло в штабеле
+  { const N = 36, d = new Kit(), o = new THREE.Object3D(); for (let i = 0; i < N; i++) bale(d, i * 1.7, 0, i, true, 0); const m = d.build(); o.rotation.order = 'YZX'; const tint = new THREE.Color(); for (const c of m.children) { c.frustumCulled = false; for (let i = 0; i < N; i++) c.setColorAt(i, tint.setScalar(.84 + rnd(i % BALES + 3) * .24)); } m.name = 'bales';
+    live.push({ mesh: m, cast: true, update(t) { const T = truckPose(t), L = loaderPose(t); for (const gen of [-1, 0, 1]) for (let i = 0; i < BALES; i++) { const n = (gen + 1) * BALES + i, q = balePose(t, i, gen, T, L); if (!q) { o.scale.setScalar(0); o.updateMatrix(); for (const c of m.children) c.setMatrixAt(n, o.matrix); continue; } o.position.set(q.x, q.y, q.z); const flip = i % 3 === 1; o.rotation.set(0, q.ry + (flip ? Math.PI : 0), 0); if (q.pitch) o.rotation.x = q.pitch * (T.ry < 0 ? 1 : -1) * (flip ? -1 : 1); o.scale.set(q.sx ?? 1, 1, 1); o.updateMatrix(); for (const c of m.children) c.setMatrixAt(n, o.matrix); } for (const c of m.children) c.instanceMatrix.needsUpdate = true; } }); }
+  // Просыпь: у штабелей, под лентой, по следу погрузчика; у стен и под тюками наметены кучки
+  { const F = .22, spots = [], mound = []; for (let i = 0; i < 46; i++) spots.push([-28.6 + rnd(i + 5) * 15, F, -4.2 + rnd(i + 8) * 18.6, .8 + rnd(i + 2) * .9]); for (let i = 0; i < 16; i++) spots.push([-24 + i * .62, F, -4.1 + rnd(i) * .7, .9 + rnd(i + 1) * .5], [-29.1 + rnd(i + 3) * .5, F, -12 + i * 1.5, .8 + rnd(i + 4) * .5]); for (let i = 0; i < 9; i++) spots.push([-17.6 + i * .7, F, 10.2 + rnd(i + 6) * 1.7, 1]);
+    for (let i = 0; i < 22; i++) spots.push([-10.6 + rnd(i + 14) * 5.2, F, -9 + rnd(i + 15) * 21.5, .7 + rnd(i + 16) * .7]); for (let i = 0; i < 7; i++) spots.push([-28.6 + rnd(i + 20) * 3, .13, -16.4 - rnd(i + 21) * 1.2, .8]); for (let i = 0; i < 26; i++) spots.push([-31 + rnd(i + 24) * 9, .035, -21 - rnd(i + 25) * 9, .8 + rnd(i) * .6]); live.push(litter(spots));
+    for (let i = 0; i < 15; i++) mound.push(i < 7 ? [-23.9 + i * 1.62 + rnd(i) * .5, -4.42, .3 + rnd(i + 1) * .22] : i < 12 ? [-29.02, -11 + (i - 7) * 3.9 + rnd(i), .26 + rnd(i + 1) * .16] : [[-17.4, 10.1, .3], [-14.2, 12.1, .34], [-13.4, 9.7, .28]][i - 12]);
+    mound.forEach(([x, z, r], i) => k.add(heap(r, i * 13.7).rotateY((rnd(i + 90) - .5) * .7), 'straw', x, F, z)); live.push({ ...tufts(mound.length * 30, (o, i) => { const [x, z, r] = mound[i % mound.length], a = rnd(i + 40) * 6.283, d = Math.pow(rnd(i + 41), .7) * r * 1.75; o.position.set(x + Math.cos(a) * d * 1.4, F + .015 + Math.max(0, r * .3 * (1 - (d / r) ** 2)), z + Math.sin(a) * d); o.rotation.set((rnd(i + 2) - .5) * .34, rnd(i + 3) * 6.283, (rnd(i + 4) - .5) * .3); o.scale.setScalar(.2 + rnd(i + 42) * .2); }), cast: false }); }
+
+  // Посты управления: стойка с кнопками у ленты и у резки
+  for (const [x, z, ry] of [[-11.3, 12.1, 0], [-5.77, 4.2, 1.571]]) k.at(x, .2, z, ry, k => { k.box(.22, .02, .2, 'steel', 0, 0, 0); k.box(.07, .95, .07, 'steel', 0, 0, -.02); k.push(new THREE.Matrix4().makeRotationX(-.9).setPosition(0, 1.05, 0), k => { k.box(.46, .28, .1, ['paint', '#d9a92f'], 0, -.14, -.05, .015); k.box(.4, .22, .01, ['paint', '#c9ccc8'], 0, -.11, .003); for (let i = 0; i < 5; i++) k.rodZ(.02, .03, ['paint', ['#2fae5b', '#d9402f', '#2b2f31', '#e8b32a', '#2b2f31'][i]], -.15 + i * .075, .03, .014, 14); k.rodZ(.032, .05, ['paint', '#c62f27'], .12, -.06, .02, 16); }); });
 
   // ---------- 3. Подготовка: разбивка тюков, резка, сухая очистка
-  const belt = (a, b, w = 1.7) => { k.beam(a, b, w, .22, 'steel'); for (const s of [-1, 1]) { const d = new THREE.Vector3(b[0] - a[0], 0, b[2] - a[2]).normalize(), n = [-d.z * s * w / 2, d.x * s * w / 2]; k.beam([a[0] + n[0], a[1] + .2, a[2] + n[1]], [b[0] + n[0], b[1] + .2, b[2] + n[1]], .14, .45, 'machine'); }
-    for (const q of [.15, .85]) { const p = a.map((v, i) => v + (b[i] - v) * q); k.box(.25, p[1] - .2, w * .8, 'steel', p[0], .2, p[2]); } };
+  const loose = (a, b, w, v, n = 60) => { live.push(bed('straw', a, b, w, .13, v), stream('straw', [a, b].map(p => [p[0], p[1] + .13, p[2]]), { n, size: [.26, .016], speed: v, jitter: Math.abs(a[0] - b[0]) > .5 ? [.05, .05, w * .4] : [w * .4, .05, .05] })); };
+  conveyor(k, [-18, .85, 11], [-9.9, .85, 11], 1.3, { legs: [.08, .5, .92], side: .12 }); 
   // Станок с вырезанным боком: внутри вращается вал с зубьями или ножами
-  const open = (x, z, w, h, d, c, dark, r, teeth) => {
-    k.box(w, 1, d, c, x, .2, z); k.box(.25, h - 2.6, d, c, x - w / 2, 2.8, z); k.box(w, h - 2.8, .25, c, x, 3, z - d / 2);
-    for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) k.box(.28, h, .28, c, x + a * (w / 2 - .12), .2, z + b * (d / 2 - .12));
-    k.box(w * .5, .3, d + .3, dark, x - w * .27, h + .1, z); k.box(w - .5, .3, d - .5, 'straw', x, 1.2, z);
-    dyn(k => { k.rodZ(r * .55, d - .7, 'metalDark', 0, 0, 0, 10); for (let i = 0; i < teeth; i++) for (let j = 0; j < 4; j++) k.add(new THREE.BoxGeometry(.22, r * .55, teeth > 10 ? .55 : .26).translate(0, r * .75, (j - 1.5) * (d - 1.1) / 3.3 + (i % 2) * .2).rotateZ(i / teeth * 6.283), 'metal'); }, (m, t) => { m.position.set(x, 1.5 + r, z); m.rotation.z = -t * (teeth > 10 ? 3 : 1.4); });
+  const open = (x, z, w, h, d, c, r, teeth) => {
+    k.box(w + .5, .1, d + .4, 'plinth', x, .2, z); for (const s of [-1, 1]) k.box(w, .9, .06, c, x, .3, z + s * d / 2); k.box(.06, .9, d, c, x + w / 2, .3, z); k.box(.06, .5, d, c, x - w / 2, .3, z); k.box(.06, h - 2.6, d, c, x - w / 2, 2.8, z); k.box(w, h - 1, .06, c, x, 1.2, z - d / 2);
+    for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) k.box(.12, h, .12, 'steel', x + a * w / 2, .3, z + b * d / 2); for (const s of [-1, 1]) k.box(w, .12, .12, 'steel', x, h + .18, z + s * d / 2); for (const s of [-1, 1]) k.box(.12, .12, d, 'steel', x + s * w / 2, h + .18, z);
+    k.box(w * .5, .06, d, c, x - w * .27, h + .3, z); for (let i = 0; i < 4; i++) k.box(.05, h - 1.2, .06, c, x - w * .4 + i * w * .26, 1.3, z - d / 2 - .05); k.box(w * .46, .5, .5, c, x - w * .27, h + .34, z - d * .2, .05);
+    for (const s of [-1, 1]) { k.box(.5, .3, .16, 'machineDark', x, 1.28 + r, z + s * (d / 2 + .08)); k.rodZ(.16, .22, 'zinc', x, 1.5 + r, z + s * (d / 2 + .1), 20); } k.rot(x + .1, 1.5 + r, z - d / 2 - .75, 0, Math.PI / 2, 0, k => motor(k, .8, .3)); k.box(1, 1 + r, .8, 'steel', x + .1, .3, z - d / 2 - .75);
+    { const g = new THREE.PlaneGeometry(w * .8, d * .86, 22, 20).rotateX(-Math.PI / 2), p = g.attributes.position, top = (a, b) => (1 - Math.abs(a / (w * .4)) ** 4) * (1 - Math.abs(b / (d * .43)) ** 4) * (.34 + .22 * rnd(Math.round(a * 7) + Math.round(b * 7) * 31)) + .1 * Math.sin(a * 2.6 + b * 1.9); for (let i = 0; i < p.count; i++) p.setY(i, top(p.getX(i), p.getZ(i))); g.computeVertexNormals(); k.add(g, 'straw', x, 1.22, z);
+      live.push({ ...tufts(240, (o, i) => { const a = (rnd(i + 50) - .5) * w * .78, b = (rnd(i + 51) - .5) * d * .84; o.position.set(x + a, 1.25 + top(a, b), z + b); o.scale.setScalar(.3 + rnd(i + 52) * .26); }) }); }
+    dyn(k => { k.rodZ(.13, d + .3, 'stainless', 0, 0, 0); k.rodZ(r * .4, d - .2, 'steel', 0, 0, 0, 24); const rows = teeth > 10 ? 9 : 7; for (let j = 0; j < rows; j++) { const q = (j - (rows - 1) / 2) * (d - .5) / (rows - 1); k.rodZ(r * .55, .03, 'zinc', 0, 0, q, 28); for (let i = 0; i < 6; i++) k.add((teeth > 10 ? new THREE.BoxGeometry(.03, r * .6, .16) : new THREE.ConeGeometry(.06, r * .62, 8)).translate(0, r * .72, q).rotateZ((i + j * .37) / 6 * 6.283), 'stainless'); } }, (m, t) => { m.position.set(x, 1.5 + r, z); m.rotation.z = -t * (teeth > 10 ? 3 : 1.4); });
+    live.push(stream('straw', [[x + r * .3, 2.4 + r, z], [x - r * .5, 1.9, z]], { n: 130, size: [.2, .016], speed: 1.2, jitter: [r * .7, .3, d * .42], tumble: 3 }));
   };
-  belt([-16.5, 1.4, 11], [-9.6, 1.4, 11]); bale(k, -15.4, 1.55, 11); bale(k, -12.6, 1.55, 11);
-  open(-8.2, 11, 3.6, 4, 3.6, 'machine', 'machineDark', 1.5, 9);       // разбивка
-  belt([-8.2, 1.4, 9.2], [-8.2, 1.4, 5.6]);
-  open(-8.2, 4.2, 3.2, 3.4, 2.8, 'accent', 'steel', 1.15, 14);                                                         // резка
-  belt([-8.2, 1.4, 2.8], [-8.2, 1.4, .8]);
-  k.at(-8.2, 2.6, -2.6, Math.PI / 2, k => { k.add(arc(1.35, 1.6, 170, 420, -2.9, 2.9, 14), 'metal'); for (const x of [-3, 0, 2.8]) k.add(arc(1.28, 1.85, 0, 360, x, x + .25, 16), 'machine'); });  // сухая очистка: барабан
-  k.box(2, .9, 5, 'steel', -8.2, .2, -2.6); k.box(1.8, .62, 5, 'metalDark', -5.7, .15, -2.6); k.box(1.5, .1, 4.7, 'steel', -5.7, .76, -2.6); for (let i = 0; i < 26; i++) k.box(.2 + rnd(i) * .25, .2, .2 + rnd(i + 4) * .2, i % 3 ? '#8a7a66' : '#5f5548', -6.3 + rnd(i + 7) * 1.2, .82, -4.7 + rnd(i + 2) * 4.2);
-  const drum = dyn(k => { for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; k.box(.12, .12, 5.4, 'metalDark', Math.cos(a) * 1.22, Math.sin(a) * 1.22 - .06, 0); } }, (m, t) => { m.position.set(-8.2, 2.6, -2.6); m.rotation.z = t * .9; });
-  belt([-8.2, 1.6, -5.4], [-8.2, 1.6, -9.5]); belt([-8.6, 1.5, -10], [-3.4, 9.3, -10]);
-  live.push(stream(C, [[-8.2, 1.9, 9.2], [-8.2, 1.9, 5.4]], { n: 40, size: [.7, .12, .12], color: 'straw', speed: 1, jitter: [.5, .15, .1] }));
-  live.push(stream(C, [[-8.2, 1.8, 2.8], [-8.2, 1.8, .4], [-8.2, 1.9, -5.4], [-8.2, 1.9, -9.8]], { n: 110, size: [.34, .1, .1], color: 'straw', speed: 1, jitter: [.5, .15, .1] }));
-  live.push(stream(C, [[-8.8, 1.8, -10], [-3.7, 9.45, -10]], { n: 80, size: [.34, .1, .1], color: 'straw', speed: 1.3, jitter: [.06, .06, .55], tumble: .3 }));
+  open(-8.2, 11, 3.6, 4, 3.4, 'machine', 1.3, 9);        // разбивка
+  conveyor(k, [-8.2, 1.3, 9.2], [-8.2, 1.3, 5.7], 1.3, { drive: false }); open(-8.2, 4.2, 3.2, 3.4, 2.7, 'machine', 1.05, 14);                                              // резка
+  conveyor(k, [-8.2, 1.3, 2.7], [-8.2, 1.3, .3], 1.3, { drive: false }); loose([-8.2, 1.3, 9.1], [-8.2, 1.3, 5.6], 1.1, .8); loose([-8.2, 1.3, 2.7], [-8.2, 1.3, .3], 1.1, .8);
+  k.at(-8.2, 2.2, -2.6, Math.PI / 2, k => {                                                                                        // сухая очистка: барабан в разрезе
+    for (let i = 0; i < 17; i++) k.add(arc(1.44, 1.47, 170, 420, -2.85 + i * .34, -2.62 + i * .34), 'zinc'); for (let a = 172; a <= 420; a += 22) k.add(new THREE.BoxGeometry(5.7, .05, .06).translate(0, 1.46, 0).rotateX((a - 90) * RAD * -1 + Math.PI), 'steel');
+    for (const x of [-3, 2.85]) k.add(arc(1.3, 1.7, 0, 360, x, x + .16), 'machine'); for (const x of [-2.95, 2.95]) bolts(k, 24, 1.6, x, .025); });
+  for (const z of [-5.2, 0]) for (const s of [-1, 1]) { k.box(.4, .5, .5, 'steel', -8.2 + s * 1.05, .2, z); k.rodZ(.2, .18, 'zinc', -8.2 + s * 1.05, .86, z, 24); } k.box(2.2, .12, 5.6, 'machineDark', -8.2, .2, -2.6); k.rot(-9.75, .75, -5.2, 0, Math.PI / 2, 0, k => motor(k, .7, .24));
+  k.box(1.7, .08, 5, 'steel', -5.75, .2, -2.6); for (const s of [-1, 1]) { k.box(.06, .6, 5, 'safety', -5.75 + s * .84, .24, -2.6); k.box(1.7, .6, .06, 'safety', -5.75, .24, -2.6 + s * 2.5); } { const g = new THREE.PlaneGeometry(1.6, 4.9, 16, 44).rotateX(-Math.PI / 2), p = g.attributes.position, top = (a, b) => .16 * (1 - (a / .8) ** 2) * (.7 + .5 * Math.sin(b * 2.1 + 1)) + rnd(Math.round(a * 9) + Math.round(b * 9) * 37) * .07; for (let i = 0; i < p.count; i++) p.setY(i, top(p.getX(i), p.getZ(i))); g.computeVertexNormals(); k.add(g, ['fiber', '#8b98a8'], -5.75, .56, -2.6);   // сор: пыль, труха, мелкие камни
+    for (let i = 0; i < 90; i++) { const a = (rnd(i + 7) - .5) * 1.4, b = (rnd(i + 3) - .5) * 4.6; k.add(new THREE.IcosahedronGeometry(.018 + rnd(i) ** 3 * .05, 1).scale(1.2, .7, 1).rotateY(i), ['matte', ['#8d8371', '#6c665b', '#a0957f', '#565149'][i % 4]], -5.75 + a, .57 + top(a, b), -2.6 + b); } live.push(tufts(150, (o, i) => { const a = (rnd(i + 60) - .5) * 1.4, b = (rnd(i + 61) - .5) * 4.6; o.position.set(-5.75 + a, .57 + top(a, b), -2.6 + b); o.scale.setScalar(.12 + rnd(i + 62) * .16); }, i => ['#a99b80', '#8b7d63', '#c9b893'][i % 3])); }
+  dyn(k => { for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; k.box(.05, .22, 5.3, 'zinc', Math.cos(a) * 1.25, Math.sin(a) * 1.25 - .11, 0); } k.rodZ(.1, 6.4, 'stainless', 0, 0, 0); for (const z of [-2.4, 0, 2.4]) for (let i = 0; i < 4; i++) { const a = i / 4 * 6.283; k.bar([0, 0, z], [Math.cos(a) * 1.25, Math.sin(a) * 1.25, z], .03, 'zinc'); } }, (m, t) => { m.position.set(-8.2, 2.2, -2.6); m.rotation.z = t * .9; });
+  live.push(stream('straw', [[-8.2, 1.5, .1], [-8.2, 1.35, -5.3]], { n: 260, size: [.17, .015], speed: .8, jitter: [.8, .26, .05], tumble: 2 }));
+  conveyor(k, [-8.2, 1.1, -5.5], [-8.2, 1.1, -9.4], 1.2, { drive: false }); loose([-8.2, 1.1, -5.5], [-8.2, 1.1, -9.4], 1, .8, 40);
+  conveyor(k, [-8.9, 1, -10], [-3.3, 9.3, -10], 1, { cleats: .45, legs: [.1, .5, .85], side: .3 }); live.push(stream('straw', [[-8.8, 1.2, -10], [-3.5, 9.4, -10]], { n: 200, size: [.18, .015], speed: 1, jitter: [.05, .05, .42], tumble: .5 })); live.push(stream('straw', [[-3.2, 9.4, -10], [-2.5, 9.2, -10], [-2.3, 8.3, -10]], { n: 40, size: [.18, .015], speed: 2, jitter: [.12, .1, .4], tumble: 3 }));
 
   // ---------- 4. Пропарка: камера с окном, пар от фабрики
   k.at(-1.6, 0, -10, Math.PI, k => {
-    for (const [x, z] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) k.box(.35, 2.6, .35, 'steel', x, .2, z);
-    const ring = (a, b, y, h, r0, r1, c) => { const g = arc(r0, r1, a, b, 0, h, 20).rotateZ(Math.PI / 2); k.add(g, c, 0, y, 0); };
-    ring(0, 360, 2.2, 1.5, 0, 2.5, 'machine'); ring(40, 320, 3.7, 4.2, 2.25, 2.5, 'machine'); ring(0, 360, 7.9, 1.1, 0, 2.5, 'machine'); ring(0, 360, 3.55, .3, 2.2, 2.75, 'metal'); ring(0, 360, 7.7, .3, 2.2, 2.75, 'metal'); ring(0, 360, 3.7, 2.9, 0, 1.75, 'fieldDark'); for (let i = 0; i < 230; i++) { const a = rnd(i) * 3.14, r = 1.7 + rnd(i + 8) * .4; k.add(new THREE.BoxGeometry(.6, .13, .13).rotateZ(rnd(i + 3) * 1.6 - .8).rotateY(-a + 1.57), i % 4 ? 'straw' : 'field', Math.cos(a) * r, 3.9 + rnd(i + 5) * 2.7, -Math.sin(a) * r); }
+    for (const [x, z] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) { k.box(.26, 2.2, .26, 'steel', x, .2, z); k.box(.5, .04, .5, 'steel', x, .2, z); k.beam([x, 2.05, z], [-x, .45, z], .07, .07, 'steel'); }
+    const ring = (a, b, y, h, r0, r1, c) => k.add(arc(r0, r1, a, b, 0, h, 64).rotateZ(Math.PI / 2), c, 0, y, 0);
+    ring(0, 360, 2.2, 1.5, 0, 2.42, 'stainless'); ring(40, 320, 3.7, 4.2, 2.36, 2.42, 'stainless'); ring(0, 360, 7.9, .9, 0, 2.42, 'stainless'); for (const y of [2.25, 3.62, 7.72, 8.72]) ring(0, 360, y, .09, 2.4, 2.62, 'zinc'); for (const y of [5, 6.4]) ring(40, 320, y, .06, 2.4, 2.5, 'zinc');
+    for (const a of [40, 320]) { const c = Math.cos(a * RAD), s = Math.sin(a * RAD); k.box(.12, 4.1, .12, 'accent', 0 + 2.4 * s * (a > 180 ? 1 : 1), 3.7, 2.4 * c * -1); }
+    ring(0, 360, 3.7, 2.7, 0, 1.85, 'straw');
+    k.add(new THREE.SphereGeometry(1.9, 32, 8, 0, 6.283, 0, 1.5).scale(1, .22, 1), 'straw', 0, 6.35, 0);
   });
-  for (const y of [3.7, 7.85]) for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283; k.add(new THREE.BoxGeometry(.16, .16, .16).rotateY(-a), 'metalDark', -1.6 + Math.cos(a) * 2.76, y, -10 + Math.sin(a) * 2.76); }
-  k.cyl(2.5, .9, 1.2, 'machineDark', -1.6, 9, -10, 16); k.cyl(.9, 2, 1.7, 'metal', -1.6, .6, -10, 12);
-  k.pipe([[45.5, 9.8, -14.6], [35, 9.8, -14.6], [3.5, 9.8, -14.6], [3.5, 6.4, -14.6], [3.5, 6.4, -10], [.6, 6.4, -10]], .42, 'metal'); for (const x of [8, 19, 30, 38]) k.box(.3, x > 33 ? 9.4 : 1, .3, 'steel', x, x > 33 ? 0 : 8.5, -14.8);
-  for (const x of [12, 26, 42]) k.rod(.52, .5, 'accent', x, 9.8, -14.6);
-  live.push(steam(C, [-1.6, 10.2, -10], { n: 18, rise: 5, r: .7, size: .9, speed: .14, drift: 2.2 }), steam(C, [-1.6, 6, -8.5], { n: 7, rise: 1.5, r: .75, size: 1.25, speed: .12, drift: 0, opacity: .42, color: 'skyLow' }));
-  // Подача в два рафинёра
-  k.pipe([[-1.6, 1.1, -10], [.6, 1.1, -7], [.6, 6.6, -6.2], [3.3, 6.6, -5], [3.35, 5.3, -5]], .5, 'metal'); k.pipe([[.6, 6.4, -6.2], [1.6, 6.6, -1], [3.3, 6.6, 6], [3.35, 5.3, 6]], .45, 'metal'); k.box(.3, 6, .3, 'steel', 1.4, .2, -.6);
+  live.push(tufts(640, (o, i) => { const a = rnd(i) * 3.5 - .15, top = i > 460, r = top ? Math.sqrt(rnd(i + 70)) * 1.86 : 1.84 + rnd(i + 8) * .06, b = top ? rnd(i + 71) * 6.283 : a; o.position.set(-1.6 - Math.cos(b) * r, top ? 6.38 + .4 * Math.sqrt(Math.max(0, 1 - (r / 1.9) ** 2)) : 3.78 + rnd(i + 5) * 2.66, -10 + Math.sin(b) * r); top ? o.rotation.set((rnd(i + 2) - .5) * .5, rnd(i + 3) * 6.283, (rnd(i + 4) - .5) * .5) : o.rotation.set(1.57 + (rnd(i + 72) - .5) * .5, 0, 1.57 - b + (rnd(i + 73) - .5) * .4, 'YXZ'); if (!top) { o.rotation.set((rnd(i + 72) - .5) * 1.1, b - 1.57, (rnd(i + 73) - .5) * 1.7, 'YZX'); } else o.rotation.order = 'XYZ'; o.scale.setScalar(.36 + rnd(i + 74) * .28); }, i => ['#f0dfbd', '#e6d1a8', '#fff0cf', '#dcc598'][i % 4]));
+  for (const y of [3.67, 7.77]) for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283; k.cyl(.028, .028, .16, 'steel', -1.6 + Math.cos(a) * 2.54, y - .08, -10 + Math.sin(a) * 2.54, 6); }
+  k.cyl(2.42, .8, .8, 'stainless', -1.6, 8.8, -10, 48); k.cyl(.8, .8, .5, 'stainless', -1.6, 9.6, -10, 32); k.cyl(.8, .42, .5, 'stainless', -1.6, 10.1, -10, 32); k.cyl(.42, .42, 2.6, 'stainless', -1.6, 10.6, -10, 28); for (const y of [11.2, 12.9]) k.cyl(.52, .52, .06, 'zinc', -1.6, y, -10, 28); k.cyl(.7, 2.3, 1.7, 'stainless', -1.6, .75, -10, 48); k.cyl(.7, .7, .5, 'stainless', -1.6, .4, -10, 32);
+  platform(k, 1.1, 3.9, -13.2, -8.4, 3.6, .2, ['l', 'f', 'r']); railing(k, [[3.9, -12.13], [3.9, -8.4]], 3.6); railing(k, [[3.9, -13.2], [3.9, -13.07]], 3.6); stairs(k, 7.6, .2, 3.9, 3.6, -12.6, .9); ladder(k, 1.5, -12.4, 3.6, 8.6, -1.571); k.rodZ(.03, .3, 'zinc', -1.6, 8.25, -7.52); gauge(k, -1.6, 8.25, -7.36, .16);
+  // Пар с фабрики: труба в теплоизоляции вдоль стены
+  line(k, [[45.5, 9.8, -14.6], [35, 9.8, -14.6]], .34, 'stainless', 3); line(k, [[35, 9.8, -14.6], [33.6, 9.8, -14.6], [33.6, 7.4, -14.6], [3.5, 7.4, -14.6], [3.5, 6.4, -14], [3.5, 6.4, -10], [.7, 6.4, -10]], .34, 'stainless', 3); for (const x of [8, 14, 20, 26, 32]) { k.box(.1, .7, .1, 'steel', x, 6.4, -14.6); k.box(.1, .1, 1, 'steel', x, 6.93, -15); k.beam([x, 6.3, -15.3], [x, 6.95, -14.6], .07, .07, 'steel'); }
+  k.box(.3, 9.4, .3, 'steel', 38, 0, -14.8); k.box(.3, 9.4, .3, 'steel', 35, 0, -14.8); k.at(3.5, 6.4, -11.7, Math.PI / 2, k => valve(k, .34));
+  live.push(steam([-1.6, 13.3, -10], { n: 34, rise: 5.5, r: .3, size: 1.7, speed: .1, drift: 2.6, opacity: .34 }), steam([-1.6, 6.4, -8.6], { n: 16, rise: 1.2, r: .9, size: 1.5, speed: .12, drift: 0, opacity: .3 }));
+  // Подача в два рафинёра: закрытые шнеки
+  k.pipe([[-1.6, .65, -10], [.4, .65, -7.4], [.7, .9, -6.4], [.7, 6.6, -6.2], [3.3, 6.6, -5], [3.35, 5, -5]], .36, 'stainless'); k.pipe([[.7, 6.2, -6.1], [1.4, 6.6, -1], [3.3, 6.6, 6], [3.35, 5, 6]], .34, 'stainless'); for (const [x, z, h] of [[1.35, -1, 6.2], [2.5, 3.5, 6.2]]) { k.box(.16, h, .16, 'steel', x, .2, z); k.box(.8, .1, .16, 'steel', x, h + .1, z); } for (const z of [-5, 6]) { k.cyl(.36, .7, .5, 'stainless', 3.35, 4.62, z); }
 
   // ---------- 5. Размол
-  createRefiner(C, k, 7, -5, live); createRefiner(C, k, 7, 6, live);
-  k.pipe([[12.2, .93, -2.7], [14.2, .93, -2.7], [14.2, .93, 3], [18.2, .93, 3], [18.2, 3.6, 3]], .34, 'metal'); k.pipe([[12.2, .93, 8.3], [14.2, .93, 8.3], [14.2, .93, 3]], .34, 'metal');
+  createRefiner(k, 7, -5, live); createRefiner(k, 7, 6, live);
+  line(k, [[12.2, .93, -2.7], [14.4, .93, -2.7], [14.4, .93, 3], [18.2, .93, 3], [18.2, 4.9, 3]], .3, 'stainless'); line(k, [[12.2, .93, 8.3], [14.4, .93, 8.3], [14.4, .93, 3.2]], .3, 'stainless'); k.at(16.4, .93, 3, 0, k => valve(k, .3));
+  for (const z of [-7.6, 9.1]) k.at(12.9, .2, z, z < 0 ? 0 : Math.PI, k => { cabinet(k, .9, 1.6, .45, { lamps: 5, screen: true }); });
+  for (const [x, z] of [[14.4, 0], [14.4, 6], [16, 3]]) { k.box(.1, .45, .4, 'steel', x, .2, z); }
 
   // ---------- 6. Сортировка и сгущение
-  for (const z of [1.2, 5.4]) { for (const x of [19.4, 23]) k.box(.5, 2.4, 1.6, 'steel', x, .2, z); k.add(arc(1.1, 1.35, 175, 425, 18.6, 23.8, 14), 'machine', 0, 3.6, z); k.rod(1.4, .3, 'accent', 18.5, 3.6, z); k.rod(1.4, .3, 'machineDark', 23.9, 3.6, z); k.rod(.8, 5, 'fiber', 21.2, 3.5, z); for (let i = 0; i < 7; i++) k.add(arc(.92, 1.06, 0, 360, 18.9 + i * .72, 19.02 + i * .72, 14), 'metalDark', 0, 3.6, z); live.push(stream(C, [[18.8, 4.1, z + .45], [23.6, 4.1, z + .45]], { n: 44, size: [.24, .16, .24], color: 'fiber', speed: 1, jitter: [.1, .16, .4] })); }
-  k.pipe([[18.2, 3.4, 3], [18.2, 4.9, 3], [18.8, 5.3, 1.2], [19.4, 4.6, 1.2]], .3, 'metal'); k.pipe([[18.2, 4.9, 3], [18.8, 5.3, 5.4], [19.4, 4.6, 5.4]], .3, 'metal');
-  k.pipe([[23.9, 3.3, 1.2], [25, 3.3, 1.2], [25, 5.6, 2.4], [26.2, 5.6, 3.4]], .3, 'metal'); k.pipe([[23.9, 3.3, 5.4], [25, 3.3, 5.4], [25, 5.6, 4.6], [26.2, 5.6, 3.6]], .3, 'metal');
-  k.box(4.6, 1.6, 7, 'machine', 28, .2, 3.4); k.box(4.9, .3, 7.3, 'machineDark', 28, 1.8, 3.4); k.box(4.2, 2.8, .4, 'metal', 28, 2, -.1); k.box(4.2, .5, .4, 'metal', 28, 2, 6.9); for (const x of [26.1, 29.9]) k.box(.35, 2.6, .5, 'metal', x, 2, 6.9);                              // пресс-сгуститель
-  k.box(3.6, .12, 6.4, 'water', 28, 2.12, 3.4); k.box(1, .5, 6.2, 'fiber', 28, 3.7, 3.4); k.box(.34, 1.5, 6.2, 'fiber', 28, 2.5, 3.4);
-  k.box(1.7, .7, 6.4, 'machineDark', 26.2, 4.5, 3.4); k.box(1.4, .1, 6.1, 'fiber', 26.2, 5.15, 3.4); k.beam([26.7, 4.7, 3.4], [27.8, 4.15, 3.4], 6, .16, 'fiber');            // напорный лоток
-  k.box(3.6, .9, 1.7, 'metalDark', 28, .2, 8); k.box(3.2, .1, 1.3, 'water', 28, 1.06, 8);                                                                                  // сток воды
-  live.push(stream(C, [[28, 2.3, 7.3], [28, 1.9, 7.7], [28, 1.1, 7.8]], { n: 70, size: [.24, .3, .16], color: 'water', speed: 2.4, jitter: [1.3, .1, .08], tumble: .1 }));
-  for (const [x, y, s] of [[27, 3.2, 1], [29, 3.2, -1]]) dyn(k => { k.rodZ(1, 6.4, 'metal', 0, 0, 0, 12); for (let i = 0; i < 6; i++) k.add(new THREE.BoxGeometry(.18, .12, 6.4).translate(0, 1, 0).rotateZ(i / 6 * 6.283), 'metalDark'); }, (m, t) => { m.position.set(x, y, 3.4); m.rotation.z = t * s * .8; });
-  live.push(stream(C, [[26.2, 5.3, 3.4], [26.9, 5, 3.4], [27.9, 4.3, 3.4]], { n: 60, size: [.22, .1, .3], color: 'fiber', speed: .9, jitter: [.1, .04, 2.8], tumble: .2 }));
-  for (const x of [22.5, 27]) { k.box(3.2, .4, 1.7, 'steel', x, .2, 11.4); k.rod(.7, 1.6, 'machine', x - .5, 1.3, 11.4); k.rod(.95, .5, 'accent', x + .75, 1.3, 11.4, 14); k.cyl(.3, .3, 1, 'metal', x + .75, 1.9, 11.4, 8); }   // насосы
-  k.pipe([[25.8, 1, 5.6], [24.9, 1, 5.6], [24.9, 1, 9.4], [24.9, 1.3, 11.4], [23.4, 1.3, 11.4]], .3, 'metal');
-
-  k.pipe([[24.6, 1.3, 11.4], [25.9, 1.3, 11.4]], .3, 'metal');                             // подвод массы ко второму насосу
+  for (const z of [1.2, 5.4]) { for (const x of [19.4, 23]) { for (const s of [-.6, .6]) k.box(.14, 2.3, .14, 'steel', x, .2, z + s); k.box(.14, .14, 1.4, 'steel', x, 2.3, z); k.box(.3, .4, 1.5, 'steel', x, 2.35, z); }
+    k.add(arc(1.18, 1.24, 175, 425, 18.6, 23.8), 'machine', 0, 3.6, z); for (const x of [18.55, 21.1, 23.75]) k.add(arc(1.2, 1.4, x === 21.1 ? 175 : 0, x === 21.1 ? 425 : 360, x, x + .08), 'machine', 0, 3.6, z); for (const x of [18.5, 23.86]) { k.rod(1.3, .1, 'machine', x, 3.6, z, 48); k.at(0, 3.6, z, 0, k => bolts(k, 20, 1.3, x, .03)); }
+    k.rod(.1, 6.2, 'stainless', 21.3, 3.6, z); for (let i = 0; i < 30; i++) k.add(arc(.86, .9, 0, 360, 18.75 + i * .165, 18.79 + i * .165, 40), 'zinc', 0, 3.6, z); for (let a = 0; a < 360; a += 15) k.add(new THREE.BoxGeometry(4.9, .02, .03).translate(21.2, .92, 0).rotateX(a * RAD), 'stainless', 0, 3.6, z); k.at(24.75, 3.6, z, 0, k => motor(k, .7, .28)); k.box(.9, .06, .7, 'steel', 24.8, 3.2, z);
+    live.push(skin('pulp', 18.85, 23.5, 3.6, z, .9, .62, .5), stream('fiber', [[18.8, 4.62, z + .15], [23.6, 4.62, z + .15]], { n: 190, size: [.05, .014, .03], speed: .5, jitter: [.1, .05, .62], tumble: .6, hug: [3.6, z, .92] })); }
+  k.pipe([[18.2, 4.8, 3], [18.8, 5.5, 1.2], [19.4, 4.7, 1.2]], .24, 'stainless'); k.pipe([[18.2, 4.8, 3], [18.8, 5.5, 5.4], [19.4, 4.7, 5.4]], .24, 'stainless');
+  k.pipe([[23.3, 2.5, 1.2], [23.3, 1.9, 1.2], [25.4, 1.9, 1.8], [25.4, 6.1, 1.8], [26.2, 6.1, 1.8], [26.2, 5.6, 1.8]], .24, 'stainless'); k.pipe([[23.3, 2.5, 5.4], [23.3, 1.9, 5.4], [25.4, 1.9, 4.9], [25.4, 6.1, 4.9], [26.2, 6.1, 4.9], [26.2, 5.6, 4.9]], .24, 'stainless');
+  // Пресс-сгуститель
+  k.box(5, .2, 7.6, 'plinth', 28, .2, 3.4); for (const x of [26.1, 29.9]) k.box(.1, 1.7, 7, 'machine', x, .4, 3.4); for (const z of [0, 6.85]) k.box(3.8, 1.7, .1, 'machine', 28, .4, z); for (let i = 0; i < 6; i++) for (const x of [26.02, 29.98]) k.box(.06, 1.6, .08, 'machine', x, .42, .3 + i * 1.24);
+  k.box(4, .08, .14, 'machine', 28, 2.1, -.05); k.box(4.3, 2.6, .1, 'machine', 28, 2.05, -.12); k.box(4.1, .7, .1, 'machine', 28, 2.05, 6.92); for (const x of [26, 30]) for (const z of [-.1, 6.9]) k.box(.22, 3.1, .22, 'machine', x, .4, z);
+  for (const x of [27, 29]) for (const z of [-.25, 7.05]) { k.box(.7, .5, .24, 'machineDark', x, 2.95, z); k.rodZ(.2, .34, 'zinc', x, 3.2, z, 24); } for (const [x, s] of [[27, 0], [29, 1]]) k.rot(x, 3.2, -1.1, 0, Math.PI / 2, 0, k => { motor(k, .9, .32); }); k.box(3, 1.9, .9, 'steel', 28, .9, -1.1);
+  k.box(3.7, .06, 6.7, 'water', 28, 1.9, 3.4); k.add(lump(.86, .5, 6.1, { amp: .055, seed: 3 }), 'pulp', 28, 4.02, 3.4); k.add(lump(.17, 1.5, 6.1, { amp: .03, seed: 11 }), 'pulp', 28, 3.2, 3.4); for (const z of [1.8, 4.9]) { k.add(lump(.34, .75, .34, { amp: .035, step: .05, seed: z }), 'pulp', 26.2, 5.34, z); k.add(heap(.52, z * 9).scale(1, .55, 1), 'pulp', 26.2, 5.06, z); } k.box(1.5, .1, 6.4, 'stainless', 26.2, 4.5, 3.4); for (const z of [.2, 6.6]) k.box(1.5, .7, .05, 'stainless', 26.2, 4.55, z); k.box(.05, .7, 6.4, 'stainless', 25.48, 4.55, 3.4); live.push(bed('pulp', [26.2, 5.0, .3], [26.2, 5.0, 6.5], 1.4, .13, .12)); k.beam([26.9, 4.7, 3.4], [27.7, 4.2, 3.4], 6.3, .03, 'stainless'); k.push(new THREE.Matrix4().makeRotationZ(-.56).setPosition(27.3, 4.53, 3.4), k => k.add(lump(1.05, .09, 6, { amp: .036, seed: 21 }), 'pulp')); for (const z of [.4, 6.4]) k.box(.1, 2.6, .1, 'steel', 25.7, 1.95, z);
+  for (const [x, z] of [[27, 1], [29, -1]]) dyn(k => { k.rodZ(1.02, 6.3, 'zinc', 0, 0, 0, 56); for (const e of [-3.15, 3.15]) k.rodZ(1.06, .1, 'stainless', 0, 0, e, 56); k.rodZ(.14, 7.4, 'stainless', 0, 0, 0); for (let i = 0; i < 36; i++) k.add(new THREE.BoxGeometry(.03, .02, 6.2).translate(0, 1.03, 0).rotateZ(i / 36 * 6.283), 'steel'); for (let i = 0; i < 8; i++) for (const e of [-3.21, 3.21]) k.rodZ(.05, .03, 'dark', Math.cos(i * .785) * .75, Math.sin(i * .785) * .75, e, 12); }, (m, t) => { m.position.set(x, 3.2, 3.4); m.rotation.z = t * z * .5; });
+  k.box(3.7, .08, 1.5, 'steel', 28, .2, 8); for (const s of [-1, 1]) { k.box(3.7, .85, .06, 'stainless', 28, .24, 8 + s * .75); k.box(.06, .85, 1.5, 'stainless', 28 + s * 1.85, .24, 8); } k.box(3.6, .05, 1.4, 'water', 28, .86, 8); k.box(3.2, .05, .5, 'stainless', 28, 1.85, 7.1);
+  live.push(stream('water', [[28, 1.92, 7], [28, 1.85, 7.35], [28, .95, 7.55]], { n: 260, size: [.035, .13, .035], speed: 2.2, jitter: [1.5, .06, .04], tumble: .1 }), stream('fiber', [[26.7, 5.02, 3.4], [27, 4.8, 3.4], [27.8, 4.33, 3.4]], { n: 170, size: [.045, .02, .045], speed: .5, jitter: [.05, .02, 2.95], tumble: .5 }), ...[1.8, 4.9].map(z => stream('fiber', [[26.2, 5.6, z], [26.2, 5.12, z]], { n: 60, size: [.05, .05, .05], speed: 1.3, jitter: [.09, .02, .09], tumble: .4 })));
+  platform(k, 30.25, 31.7, -.4, 7.2, 2, .2, ['f', 'l']); k.at(30.97, 0, 0, -Math.PI / 2, k => stairs(k, 9.4, .2, 7.2, 2, 0, .8)); for (const [a, b] of [[30.25, 30.57], [31.37, 31.7]]) railing(k, [[a, 7.2], [b, 7.2]], 2);
+  for (const x of [22.5, 27]) k.at(x, .2, 11.4, Math.PI, k => { k.box(3.1, .12, 1.4, 'plinth', 0, 0, 0); k.at(0, .12, 0, 0, pump); });
+  line(k, [[25.6, .9, 5.9], [24.9, .9, 5.9], [24.9, .9, 9.2], [24.9, 1.14, 11.4], [24.2, 1.14, 11.4]], .24, 'stainless'); line(k, [[24.9, .9, 9.2], [28.9, .9, 9.6], [28.9, 1.14, 11.4], [28.6, 1.14, 11.4]], .24, 'stainless');
+  k.at(24.9, .9, 7.6, Math.PI / 2, k => valve(k, .24));
 
   // ---------- 7. Труба на машину фабрики
-  const PY = 4.2, PZ = 11.4;
-  k.pipe([[23.25, 2.6, PZ], [23.25, PY, PZ], [35, PY, PZ]], .5, 'accent'); k.pipe([[27.75, 2.6, PZ], [27.75, PY - .1, PZ]], .4, 'accent');
-  k.at(0, PY, PZ, 0, k => { k.add(arc(.42, .62, 185, 415, 35, 41.5, 12), 'accent').rod(.38, 6.4, 'fiber', 38.2, -.04, 0); for (const x of [34.9, 41.4]) k.add(arc(.4, .85, 0, 360, x, x + .25, 14), 'metal'); });
-  k.pipe([[41.6, PY, PZ], [49, PY, PZ], [49, PY, 5], [49.5, 4.6, 3.4]], .5, 'accent');
-  for (const x of [35, 41.5]) k.box(.4, 3.7, .4, 'steel', x, 0, PZ);
-  for (const [x, c] of [[43.2, 'machine'], [45, 'water']]) { k.add(arc(.4, .85, 0, 360, x - .5, x + .5, 14), 'metal', 0, PY, PZ); k.box(.3, .8, .3, 'steel', x, PY + .7, PZ); k.box(1.1, .9, .7, c, x, PY + 1.4, PZ); k.box(.7, .5, .1, 'panel', x, PY + 1.6, PZ + .38); }  // расходомер и концентратомер
-  live.push(stream(C, [[35, PY + .28, PZ], [41.4, PY + .28, PZ]], { n: 34, size: [.4, .24, .36], color: 'fiber', speed: 1.6, jitter: .16 }));
+  const PY = 4.2, PZ = 11.4, PZ1 = 11.14;
+  line(k, [[23.4, 2.3, PZ1], [23.4, PY, PZ], [35, PY, PZ]], .36, 'accent'); k.pipe([[27.9, 2.3, PZ1], [27.9, PY - .1, PZ]], .3, 'accent'); for (const x of [20.4 + 5, 31]) { k.box(.14, 3.4, .14, 'steel', x, .2, PZ + .9); k.box(.14, .12, 1.2, 'steel', x, 3.6, PZ + .4); } for (const x of [23.4, 27.9]) k.rot(x, 3.1, PZ - .08, 0, 0, Math.PI / 2, k => valve(k, x < 25 ? .34 : .28));
+  k.at(0, PY, PZ, 0, k => { k.add(arc(.42, .48, 185, 415, 35, 41.5), 'accent').rod(.4, 6.4, 'fiber', 38.2, -.05, 0, 32); for (const x of [34.95, 41.55]) { flange(k, x, .5); } });
+  live.push(bed('fiber', [35.1, PY + .28, PZ], [41.4, PY + .28, PZ], .6, .08, 1.2));
+  line(k, [[41.6, PY, PZ], [49, PY, PZ], [49, PY, 8.6], [49, 3.1, 7.6], [49, 3.1, 6.2]], .36, 'accent'); k.rot(49, 3.1, 6.42, 0, Math.PI / 2, 0, k => flange(k, 0, .38)); for (const x of [35, 41.5, 47.5]) { k.box(.2, 3.6, .2, 'steel', x, 0, PZ); k.box(.5, .1, .6, 'steel', x, 3.6, PZ); k.box(.5, .1, .5, 'plinth', x, 0, PZ); }
+  for (const x of [43.2, 45]) { k.at(0, PY, PZ, 0, k => { flange(k, x - .45, .36); flange(k, x + .45, .36); k.rod(.44, .7, 'machine', x, 0, 0); }); k.cyl(.06, .06, .5, 'zinc', x, PY + .4, PZ); k.box(.42, .4, .26, 'white', x, PY + .9, PZ, .05); k.box(.28, .16, .02, 'dark', x, PY + 1.06, PZ + .14); }  // расходомер и концентратомер
 
   // ---------- 8. Лаборатория, щитовая и КИП
-  k.box(X3 - X2 - .6, .06, ZM - ZB - .6, 'wallShade', (X2 + X3) / 2, .22, (ZB + ZM) / 2); k.box(.3, 2.1, 11.6, 'wall', 24, .2, -9.6);
-  for (let i = 0; i < 4; i++) { k.box(1.5, 3, 1, 'metal', 18 + i * 1.6, .2, -14.4); k.box(.7, .4, .1, i % 2 ? 'accent' : 'machine', 18 + i * 1.6, 2.3, -13.85); }                          // щитовая
-  k.box(5, 1, 1.4, 'machine', 20.4, .2, -8.4); for (let i = 0; i < 3; i++) { k.box(1.35, 1, .15, 'steel', 18.8 + i * 1.6, 1.5, -8.8); k.box(1.15, .8, .1, i === 1 ? 'straw' : 'glass', 18.8 + i * 1.6, 1.6, -8.68); }
-  k.box(6.6, 1, 1.4, 'wall', 28.3, .2, -14); k.box(6.8, .15, 1.6, 'machineDark', 28.3, 1.2, -14); k.box(4.6, 1, 1.8, 'wall', 28.4, .2, -7.6); k.box(4.8, .15, 2, 'machineDark', 28.4, 1.2, -7.6);  // лаборатория
-  for (let i = 0; i < 6; i++) k.cyl(.24, .24, .7, i % 2 ? 'fiber' : 'water', 25.8 + i * .9, 1.35, -14, 8); for (let i = 0; i < 3; i++) k.cyl(.4, .4, .5, 'fiber', 27 + i * 1.3, 1.35, -7.6, 10); k.at(28.4, 1.37, -6.4, 0, k => { k.add(new THREE.BoxGeometry(1.5, 2, .1).rotateX(-.5), 'cloud', 1.4, .9, .1); for (let i = 0; i < 4; i++) k.add(new THREE.BoxGeometry(1.1, .1, .12).translate(0, .6 - i * .3, .03).rotateX(-.5), 'metalDark', 1.4, .9, .1); k.add(new THREE.CylinderGeometry(.24, .24, .14, 10).rotateX(Math.PI / 2).translate(.4, -.7, .04).rotateX(-.5), 'accent', 1.4, .9, .1); });
-
-  // Мебель: стеллаж с папками, стулья
-  k.box(.7, 2.3, 4.4, 'board', 31.7, .2, -10.4); for (let j = 0; j < 3; j++) for (let i = 0; i < 13; i++) k.box(.5, .42 + rnd(i + j) * .1, .22, ['machine', 'accent', 'wall', 'roof', 'straw'][(i * 3 + j) % 5], 31.25, .42 + j * .72, -12.3 + i * .31);
-  for (const [x, z] of [[19.6, -6.7], [22.6, -6.7], [26.6, -12.2], [30, -12.2]]) { k.cyl(.42, .42, .16, 'steel', x, .95, z, 10); k.cyl(.09, .09, .75, 'metalDark', x, .2, z, 6); k.cyl(.36, .36, .06, 'metalDark', x, .2, z, 8); }
-  k.box(1.1, .7, .8, 'board', 17.4, .2, -5); k.box(.9, .1, .6, 'wall', 17.4, .9, -5);
+  k.box(X3 - X2 - .4, .02, ZM - ZB - .5, ['floor', '#eef1ee'], (X2 + X3) / 2, .22, (ZB + ZM) / 2); for (let x = X2 + 1.2; x < X3 - .3; x += 1.2) k.box(.008, .002, ZM - ZB - .5, 'steel', x, .2405, (ZB + ZM) / 2); for (let z = ZB + 1.2; z < ZM - .3; z += 1.2) k.box(X3 - X2 - .4, .002, .008, 'steel', (X2 + X3) / 2, .2405, z); k.box(.14, 2.1, 11.6, 'wall', 24, .2, -9.6); k.box(.18, .05, 11.6, 'zinc', 24, 2.3, -9.6);
+  for (let i = 0; i < 6; i++) k.at(17.5 + i * 1.02, .24, -14.7, 0, k => cabinet(k, 1, 2.2, .7, { lamps: 3 + i % 3, screen: i % 2 === 1 }));      // щитовая
+  tray(k, [[17, 6, -14.9], [17, 2.9, -14.9], [23.6, 2.9, -14.9]], .4); tray(k, [[-4, 5.9, -15], [17, 5.9, -15]], .4); tray(k, [[14.9, 5.9, -15], [14.9, 5.9, -8.6], [14.9, 1.9, -8.6]], .3);
+  k.box(4.8, .06, .9, 'white', 20.4, .95, -8.6); for (const x of [18.1, 20.4, 22.7]) k.box(.06, .74, .8, 'steel', x, .22, -8.6); k.box(4.7, .5, .04, 'steel', 20.4, .4, -8.95); for (let i = 0; i < 4; i++) { const x = 18.7 + i * 1.12; k.box(1.02, .62, .05, 'dark', x, 1.25, -8.85, .012); k.box(.96, .56, .012, ['paint', '#12242e'], x, 1.28, -8.818); k.box(.08, .26, .05, 'dark', x, 1, -8.9); k.box(.3, .015, .2, 'dark', x, 1.01, -8.85);     // пульт: мнемосхема линии без цифр
+    for (let j = 0; j < 5; j++) k.box(.1 + rnd(i * 5 + j) * .08, .09, .006, ['paint', ['#37b3a0', '#d9a83c', '#7ba6c0'][(i + j) % 3]], x - .38 + j * .18, 1.42 + (j % 2) * .16, -8.808); k.box(.8, .012, .006, ['paint', '#6f8791'], x, 1.38, -8.808); }
+  for (const x of [19.88, 21.9]) { k.box(.46, .025, .16, 'dark', x, 1.01, -8.27); k.box(.07, .03, .11, 'dark', x + .36, 1.01, -8.27); } 
+  k.at(19.9, .22, -7.69, 0, k => { for (let i = 0; i < 5; i++) { const a = i * 1.2566; k.bar([0, .08, 0], [Math.cos(a) * .3, .06, Math.sin(a) * .3], .022, 'dark'); k.cyl(.03, .03, .05, 'rubber', Math.cos(a) * .3, 0, Math.sin(a) * .3, 10); } k.cyl(.03, .03, .34, 'zinc', 0, .08, 0); k.box(.5, .08, .48, 'dark', 0, .42, 0, .035); k.box(.46, .52, .07, 'dark', 0, .62, .27, .03); k.bar([0, .44, .22], [0, .7, .3], .025, 'dark'); });   // кресло оператора пульта
+  const bench = (x, z, w) => { k.box(w, .82, .62, 'white', x, .22, z); for (let i = 0; i < w / .6 - .5; i++) { k.box(.56, .74, .02, ['paint', '#e2e6e6'], x - w / 2 + .32 + i * .6, .28, z + .32); k.box(.16, .015, .03, 'steel', x - w / 2 + .32 + i * .6, .92, z + .345); } k.box(w + .06, .05, .72, ['paint', '#4c5a5e'], x, 1.04, z); };
+  bench(28.3, -14.8, 7); bench(28.4, -8, 4.4); k.put('microscope', 27.2, 1.09, -7.95, .2); k.put('microscope', 29.6, 1.09, -14.75, 0);
+  const glassware = (x, z, s, c) => { k.cyl(.055 * s, .055 * s, .1 * s, ['paint', c], x, 1.09, z, 20); k.cyl(.06 * s, .06 * s, .17 * s, 'glassware', x, 1.09, z, 20); }; for (let i = 0; i < 12; i++) glassware(25.4 + i * .27 + rnd(i) * .05, -14.75 + rnd(i + 3) * .2, 1 + rnd(i + 5) * .6, i % 2 ? '#c9a878' : '#9fb9be'); for (let i = 0; i < 6; i++) glassware(28.2 + i * .3, -7.95 + rnd(i) * .1, 1.2, '#c9a878');
+  k.box(.5, .42, .42, 'white', 31.2, 1.09, -14.8, .03); k.box(.3, .1, .01, 'dark', 31.2, 1.36, -14.585); k.box(.44, .1, .4, 'stainless', 28.4, 1.09, -14.8); k.box(.36, .02, .3, 'stainless', 28.4, 1.2, -14.8);           // сушильный шкаф и весы
+  k.at(29.6, 1.09, -7.75, 0, k => { k.push(new THREE.Matrix4().makeRotationX(-.35), k => { k.box(.3, .42, .012, 'board', 0, 0, 0); k.box(.27, .37, .014, 'white', 0, .015, .002); for (let i = 0; i < 6; i++) k.box(.2, .006, .016, 'steel', -.01, .1 + i * .04, .003); k.add(new THREE.CylinderGeometry(.03, .03, .016, 20).rotateX(1.571), 'accent', .07, .06, .003); }); });
+  k.put('shelf', 31.7, .22, -10.6, -1.571); k.put('shelves', 24.6, .22, -11.6, 1.571); for (const [x, z] of [[26, -13.6], [30.6, -13.6], [26.6, -6.9]]) k.put('stool', x, .22, z, rnd(x)); k.put('desk', 18, .22, -5, 1.571);
+  // Рабочее место слесаря
+  k.put('tools', 15.4, .22, -13.6, 0); k.put('ladder', 12.6, .22, -14.9, 0); k.put('cart', -11.6, .22, -8, 1.2); for (let i = 0; i < 5; i++) k.put('crate', 9.6 + (i % 3) * .75, .22 + Math.floor(i / 3) * .36, -14.6, rnd(i) * .15); k.box(2.2, .06, .8, 'board', 6.6, 1.05, -14.8); for (const x of [5.6, 7.6]) for (const z of [-15.1, -14.5]) k.box(.07, .85, .07, 'steel', x, .22, z); k.box(.3, .24, .2, 'machineDark', 7.3, 1.1, -14.7, .03); k.rodZ(.03, .4, 'zinc', 7.3, 1.24, -14.5);
 
   // ---------- Стоки: предочистка и линия на очистные фабрики
-  k.cyl(3, 3, 2, 'metal', 39.5, 0, 2, 20); k.cyl(2.7, 2.7, .1, 'water', 39.5, 1.95, 2, 20); k.box(6.2, .3, .7, 'machineDark', 39.5, 2.1, 2);
-  k.pipe([[29.8, .7, 8], [31.4, .7, 8], [31.4, .7, 3.4], [34, .7, 3.4], [34, .7, 2], [36.6, .7, 2]], .35, 'water'); k.pipe([[42.4, .7, 2], [45, .7, 2]], .35, 'water');
-
-  // Люди: дают масштаб. Отдельная сетка, чтобы убирать их из кадров для слайдов
-  const crew = new Kit(C); for (const [x, z, c] of [[-4, 9, 'accent'], [1.5, 2, 'machine'], [21, -6.4, 'accent'], [28.6, -5.6, 'cloud'], [25, 14, 'machine'], [-18.6, 7.4, 'accent']]) { crew.box(.55, .85, .4, 'steel', x, .2, z); crew.box(.7, .85, .5, c, x, 1.05, z); crew.box(.42, .42, .42, '#f3c9a5', x, 1.92, z); crew.box(.52, .2, .52, 'cloud', x, 2.3, z); }
-  const people = crew.build(); people.name = 'people'; live.push({ mesh: people, cast: true, update() {} });
+  k.add(new THREE.CylinderGeometry(3, 3, 2, 64, 1, true).toNonIndexed(), 'slab', 39.5, 1, 2); k.add(new THREE.CylinderGeometry(2.76, 2.76, 2, 64, 1, true).toNonIndexed(), 'slab', 39.5, 1, 2); k.add(arc(2.76, 3, 0, 360, 0, .06, 64).rotateZ(Math.PI / 2), 'slab', 39.5, 1.98, 2); k.cyl(2.75, 2.75, .05, 'water', 39.5, 1.6, 2, 48);
+  k.at(39.5, 0, 2, 0, k => { k.box(6.2, .1, .9, 'zinc', 0, 2.05, 0); railing(k, [[-3, -.45], [3, -.45]], 2.15); railing(k, [[-3, .45], [3, .45]], 2.15); k.at(0, 2.7, 0, 0, k => { k.box(.5, .5, .5, 'machine', 0, -.55, 0); k.push(new THREE.Matrix4().makeRotationZ(-Math.PI / 2), k => motor(k, .5, .2)); }); });
+  dyn(k => { k.cyl(.05, .05, 1.6, 'stainless', 0, .4, 0); for (const s of [-1, 1]) k.box(2.5, .12, .04, 'stainless', s * 1.3, 1.42, 0); }, (m, t) => { m.position.set(39.5, .1, 2); m.rotation.y = t * .15; });
+  line(k, [[29.9, .55, 8], [31.9, .55, 8], [31.9, .55, 3.4], [34, .55, 3.4], [34, .55, 2], [36.6, .55, 2]], .2, ['paint', '#4f7f98']); line(k, [[42.4, .55, 2], [45, .55, 2]], .2, ['paint', '#4f7f98']);
+  return house;
 }
 
 // Камеры и области клика. target — куда смотрим, from — откуда (смещение), pin — где метка.
 // labels — точки подписей к узлам, тексты для них лежат в stations.json (scene_labels).
+// На этапах ближняя половина каркаса и крыша убираются (building.js), поэтому станок виден целиком
+// Крупные предметы: человека за ними не видно, значит и подпись не нужна. [x0, y0, z0, x1, y1, z1]
+export const SOLIDS = [...[-5, 6].flatMap(z => [[6, .3, z - 2, 8.5, 4.5, z + 2], [8.7, .5, z - 1, 11.8, 3.3, z + 1]]), ...[1.2, 5.4].map(z => [18.6, 2.4, z - 1.2, 23.8, 4.7, z + 1.2]), [26.1, .4, 0, 29.9, 4.1, 6.9], [-3.9, .4, -12.3, .7, 10, -7.7], [-9.9, .3, 9.4, -6.5, 4, 12.6], [-9.7, .3, 2.9, -6.7, 3.4, 5.5], [-9.6, .9, -5.3, -6.8, 3.6, .2], [-24.5, .2, -15, -15, 4.3, -5.4], [-31.4, .2, -13.8, -29.3, 3.8, 9.4], [16.3, .2, -15.4, 16.5, 3, -3.2], [23.93, .2, -15.4, 24.07, 2.3, -3.9], [17, .2, -15, 23.1, 2.4, -14.4], [24.3, .2, -12.4, 24.9, 2.5, -10.8], [31.4, .2, -11.4, 32, 2.2, -9.8]];
 export const STATIONS = {
-  overview: { target: [-3.5, 3, -7], from: [-20, 35, 104], phone: { target: [-9, 3, -4], from: [-150, 100, 140] } },
-  harvest: { target: [-69, 1, -10], from: [-9, 13, 30], pin: [-52, 3, -13], stem: 24, box: [[-97, 0, -45], [-47, 4, 1]], labels: { bales: [-79, 1.2, -19.6], baler: [-73, 2.8, -6.7] } },
-  'delivery-buffer': { target: [-23, 1, 4.5], from: [-11, 21, 31], pin: [-23, 7.4, -13], stem: 30, box: [[-33, 0, -16], [-13, 7, 20]], labels: { stack: [-24, 4.6, -10, 15], truck: [-22.1, 3.4, 12.2] } },
+  overview: { target: [-6, 3, -4], from: [-35, 23, 85], phone: { target: [-9, 3, -4], from: [-150, 100, 140] } },
+  harvest: { target: [-71.5, 1.2, -11.5], from: [7, 9.6, 27.5], pin: [-53, 1.2, -17], stem: 40, box: [[-97, 0, -45], [-47, 4, 1]], labels: { bales: [-79, 1.2, -19.6], baler: [-73, 2.8, -6.7] } },
+  'delivery-buffer': { target: [-23, 1, 4.5], from: [-11, 21, 31], pin: [-23, 7.4, -13], stem: 30, box: [[-33, 0, -16], [-13, 7, 20]], labels: { stack: [-24, 4.6, -10, 15], truck: [-27.4, 3.7, 7.8] } },
   preparation: { target: [-8.5, 2, 2], from: [17, 14, 21], pin: [-8.2, .3, 13], stem: -30, box: [[-12, 0, -7], [-5, 5, 13.5]], labels: { debale: [-8.2, 4.4, 11], cut: [-8.2, 3.8, 4.2], clean: [-8.2, 4.5, -2.6] } },
-  steaming: { target: [-1.6, 5.4, -10], from: [-5.5, 9, 21], pin: [-1.6, 10.4, -10], stem: 60, box: [[-5, 0, -13], [2, 11, -7]], labels: { chamber: [-2.6, 8.6, -7.8], steam: [3.5, 8, -14.6] } },
+  steaming: { target: [-1.6, 6.5, -10], from: [-5.7, 9, 23], pin: [-1.6, 10.4, -10], stem: 60, box: [[-5, 0, -13], [2, 11, -7]], labels: { chamber: [-2.6, 8.6, -7.8], steam: [3.5, 8, -14.6] } },
   refining: { target: [7.2, 2.4, 6], from: [-7.6, 6.2, 12.6], pin: [7, .3, 8.8], stem: -30, box: [[2, 0, -8], [13.5, 6, 9.5]], labels: { straw: [3.35, 4.9, 6], discs: [7, 4.6, 6.4], fiber: [9.3, 1.2, 8.4] } },
-  'screening-thickening': { target: [25.8, 2.6, 2.9], from: [3, 19.5, 13], pin: [25, .3, 14], stem: -30, box: [[17, 0, -2.5], [32, 6, 9.6]], labels: { screens: [21.4, 5, 5.4], press: [28, 4.6, 1.6], water: [31.4, 1, 6] } },
-  'pipe-transfer': { target: [40, 4.4, 8], from: [-5, 10.5, 31], pin: [38.5, 5, 11.4], stem: 30, box: [[33, 2, 9.5], [52, 7, 13.5]], labels: { pumps: [27, 2.2, 11.4], flow: [43.2, 6.6, 11.4], pipe: [38.2, 3.5, 11.8, -45], tank: [39.5, 2.6, 1], machine: [49.8, 4.6, 5.6] } },
-  'control-lab': { target: [24.6, 1.5, -9.4], from: [-3, 13, 18], pin: [26, 2.2, -12], stem: 150, box: [[17, 0, -15], [32, 5, -3.6]], labels: { panel: [20.4, 3.4, -14], lab: [28.3, 2.2, -14], passport: [29.8, 2.9, -6.4] } },
+  'screening-thickening': { target: [25.6, 2.4, 3.6], from: [-1.5, 18, 15], pin: [25, .3, 14], stem: -30, box: [[17, 0, -2.5], [32, 6, 9.6]], labels: { screens: [21.4, 5, 5.4], press: [28, 4.6, 1.6], water: [28, .95, 8] } },
+  'pipe-transfer': { target: [43.5, 4.2, 7], from: [-7, 10.5, 31], pin: [38.5, 5, 11.4], stem: 30, box: [[33, 2, 9.5], [52, 7, 13.5]], labels: { pumps: [27, 2.2, 11.4], flow: [44.1, 5.6, 11.4], pipe: [38.2, 3.5, 11.8, -45], tank: [39.5, 2.6, 1], machine: [51.4, 4.7, 5.6] } },
+  'control-lab': { target: [24.6, 1.1, -10.2], from: [-2, 11.5, 14.5], pin: [26, 2.2, -12], stem: 150, box: [[17, 0, -15], [32, 5, -3.6]], labels: { panel: [20.4, 3.4, -14], lab: [28.3, 2.2, -14], passport: [29.6, 1.5, -7.75] } },
 };

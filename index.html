@@ -2,25 +2,33 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<base href="scene/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Колос — как будет работать производство</title>
-<meta name="claude:search" content="Интерактивная 3D-сцена «Колос»: условный цех у картонной фабрики, который делает из пшеничной соломы термомеханическую массу для картона. Восемь этапов производства от поля до трубы на машину; по клику камера подлетает к этапу и открывается карточка с описанием, цифрами и рисками. Пиксельный low-poly стиль, учебный проект.">
+<meta name="description" content="Интерактивная 3D-сцена «Колос»: условный цех, который делает из пшеничной соломы термомеханическую массу для картона. Учебный проект, концептуальная визуализация.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="design/tokens.css">
-<link rel="stylesheet" href="scene/scene.css">
+<link rel="stylesheet" href="../design/tokens.css">
+<link rel="stylesheet" href="scene.css">
 </head>
 <body data-view="overview">
 <canvas id="scene" aria-hidden="true"></canvas>
+<p id="load" role="status">Загружаю сцену…</p>
+<script>
+  const loadFail = () => { const l = document.getElementById('load'); if (l) l.textContent = 'Сцена не загрузилась. Обновите страницу'; };
+  addEventListener('error', loadFail); addEventListener('unhandledrejection', loadFail);
+</script>
 <main>
-  <header id="intro" class="panel"><h1 id="plant"></h1><p id="product"></p><p id="status"></p></header>
-  <div id="pins"></div><div id="parts" aria-hidden="true"></div>
+  <header id="intro" class="panel"><h1 id="plant"></h1><p id="product"></p><p id="status"></p><p id="team"></p></header>
+  <div id="pins"></div><div id="parts" aria-hidden="true"></div><div id="crew" aria-hidden="true"></div>
   <section id="card" class="panel" aria-labelledby="card-title" aria-live="polite">
-    <button id="close" type="button" aria-label="Закрыть карточку"><svg viewBox="0 0 8 8" fill="currentColor" aria-hidden="true"><path d="M0 0h2v1h1v1h2V1h1V0h2v2H7v1H6v2h1v1h1v2H6V7H5V6H3v1H2v1H0V6h1V5h1V3H1V2H0z"/></svg></button>
+    <button id="close" type="button" aria-label="Закрыть карточку"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
     <h2><b id="card-num"></b> <span id="card-title"></span></h2><p id="card-text"></p><dl id="card-data"></dl>
   </section>
-  <nav id="bar" aria-label="Этапы производства"><button id="home" type="button" hidden>Общий вид</button><ol id="stages"></ol><button id="prev" type="button">Назад</button><button id="next" type="button">Дальше</button></nav>
+  <nav id="bar" aria-label="Этапы производства"><button id="home" type="button" hidden>Общий вид</button><ol id="stages"></ol><button id="prev" type="button">Назад</button><button id="next" type="button">Дальше</button><button id="whole" type="button" aria-pressed="false"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 10 4l7.5 4.5M4 8v8h12V8M8 16v-4.5h4V16"/></svg><span>Здание целиком</span></button></nav>
+  <div id="cam" role="group" aria-label="Камера"><button id="zoom-in" type="button" aria-label="Приблизить"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button><button id="zoom-out" type="button" aria-label="Отдалить"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg></button><button id="turn-l" type="button" aria-label="Повернуть влево"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 1 0 2-4.2M4 3.5v4h4"/></svg></button><button id="turn-r" type="button" aria-label="Повернуть вправо"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 10a5.5 5.5 0 1 1-2-4.2M16 3.5v4h-4"/></svg></button></div>
+  <p id="hint"></p>
   <p id="note">Концептуальная визуализация</p>
 </main>
-<script type="module" src="scene/js/main.js"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
